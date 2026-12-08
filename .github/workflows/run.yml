@@ -4,7 +4,7 @@ on:
   schedule:
     # 每天北京时间 12:00/16:00/20:00 随机分钟触发（UTC 04/08/12），分钟由 Random Cron 随机化防检测
     # 如配置了仓库 Variables: CRON_HOURS，请设为 4,8,12，否则以此文件为准
-    - cron: '9 4,8,12 * * *'
+    - cron: '17 4,8 * * *'
   workflow_dispatch:
 
 jobs:
