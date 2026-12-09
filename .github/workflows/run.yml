@@ -4,7 +4,7 @@ on:
   schedule:
     # 每天北京时间 12:00/16:00/20:00 随机分钟触发（UTC 04/08/12=京12/16/20），分钟由 Random Cron 随机化防检测
     # 已锁定 4,8,12，忽略 Variables: CRON_HOURS，避免误删时段
-     - cron: '17 4,8,12 * * *'
+     - cron: '49 4,8,12 * * *'
   workflow_dispatch:
 
 jobs:
