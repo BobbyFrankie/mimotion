@@ -26,9 +26,9 @@ jobs:
         with:
           python-version: "3.10"
 
-      - name: 随机延迟防检测（0-10分钟）
+      - name: 随机延迟防检测（0-60秒）
         run: |
-          DELAY=$((RANDOM % 600))
+          DELAY=$((RANDOM % 60))
           echo "随机延迟 $DELAY 秒防检测..."
           sleep $DELAY
           
