@@ -1,10 +1,8 @@
 name: Random Cron
 on:
-  workflow_run:
-    workflows: ["刷步数"]
-    types:
-      - completed
   workflow_dispatch:
+  # 已禁用自动改写：原 workflow_run 会在每次刷步后改 cron 分钟，导致当日余下时段丢失
+  # 如需手动随机，可手动 Run workflow
 
 jobs:
   repo-sync:
@@ -15,15 +13,10 @@ jobs:
       - uses: actions/checkout@v5
         with:
           token: ${{ secrets.PAT }} #此处PAT需要申请，教程详见：README
-      - name: random cron
+      - name: random cron (已禁用改写，仅记录)
         run: |
           source cron_convert.sh
-          # CRON_HOURS 变量已废弃，固定京12/16/20=UTC 4,8,12，仅随机分钟
-          echo "configed CRON_HOURS ${{ vars.CRON_HOURS }} (ignored, locked to 4,8,12)"
+          echo "Random Cron 已禁用自动改写，仅记录日志（原逻辑会导致丢时段）"
           persist_execute_log ${{ github.event_name }}
-          git config user.name github-actions
-          git config user.email github-actions@users.noreply.github.com
-          git add .
-          current=`TZ=Asia/Shanghai date '+%Y-%m-%d %H:%M:%S'`
-          git commit -m "[${current}] random cron trigger by ${{ github.event_name }}"
-          git push origin master
+          # 不再提交 run.yml，避免丢时段；仅更新日志如需可手动提交
+          echo "当前 cron 固定为 17 4,8,12，无需推送"

@@ -48,8 +48,8 @@ function convert_utc_to_shanghai {
 
 function persist_execute_log {
   local event_name=$1
-  # 忽略外部传入的 CRON_HOURS，始终锁定 京12/16/20 = UTC 4,8,12，避免随机删小时
-  # 旧逻辑 hours_except_now 会在 UTC=12 时误删 12，导致次日缺 20 点，已废弃
+  # 已禁用文件改写：固定 京12/16/20=UTC 4,8,12，仅记录日志
+  # 原逻辑每次 RANDOM 改分钟会导致当日余下时段丢失（04:17改成49后，08:17/12:17已过期）
   echo "trigger by: ${event_name}" > cron_change_time
   {
     echo "current system time:"
@@ -61,19 +61,11 @@ function persist_execute_log {
     echo "current cron:"
     convert_utc_to_shanghai "$current_cron"
   } >> cron_change_time
-  os=$(uname -s)
-  sed_prefix=(sed -i)
-  if [[ $os == "Darwin" ]]; then
-    sed_prefix=(sed -i '')
-  fi
-  # 固定小时 4,8,12 = 京12/16/20，仅随机分钟，彻底避免丢时段
-  cron_hours="4,8,12"
-  "${sed_prefix[@]}" -E "s/(- cron: ')[0-9]+( [^[:space:]]+ \\* \\* \\*')/\\1$((RANDOM % 59)) ${cron_hours} * * *'/g" .github/workflows/run.yml
   current_cron=$(< .github/workflows/run.yml grep cron|awk '{print substr($0, index($0,$3))}')
   {
-    echo "next cron:"
+    echo "next cron (固定):"
     convert_utc_to_shanghai "$current_cron"
     inspect_next "$current_cron"
   } >> cron_change_time
-
+  echo "已禁用自动改写 run.yml，保持固定 17 4,8,12，防检测改由运行时随机延迟"
 }
