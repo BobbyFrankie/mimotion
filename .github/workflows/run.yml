@@ -45,5 +45,6 @@ jobs:
           git config user.name github-actions
           git config user.email github-actions@users.noreply.github.com
           git add .
-          git commit -m "persist tokens trigger by ${{ github.event_name }}"
-          git push origin master
+          # 无变更时不报错（刷步成功但 token 未变属正常）
+          git diff --cached --quiet || git commit -m "persist tokens trigger by ${{ github.event_name }}"
+          git push origin master || echo "无变更无需推送"
