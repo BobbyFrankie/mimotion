@@ -1,16 +1,33 @@
+<<<<<<< HEAD
 name: Keepalive
 on:
   schedule:
     - cron: '0 1 * * *' # UTC01:00=京09:00 保活
+=======
+name: Keepalive (自救补刷)
+on:
+  schedule:
+    - cron: '30 4 * * *'  # UTC04:30=京12:30 补刷窗口1
+    - cron: '30 8 * * *'  # UTC08:30=京16:30 补刷窗口2
+    - cron: '30 12 * * *' # UTC12:30=京20:30 补刷窗口3
+>>>>>>> 2c39aba (fix(keepalive): 改为京12:30/16:30/20:30三窗口自救补刷，保明日3次必达)
   workflow_dispatch:
 jobs:
   keepalive:
     runs-on: ubuntu-latest
+<<<<<<< HEAD
     timeout-minutes: 2
+=======
+    timeout-minutes: 3
+    permissions:
+      actions: write
+      contents: write
+>>>>>>> 2c39aba (fix(keepalive): 改为京12:30/16:30/20:30三窗口自救补刷，保明日3次必达)
     steps:
       - uses: actions/checkout@v5
         with:
           token: ${{ secrets.PAT }}
+<<<<<<< HEAD
       - name: keepalive ping
         run: |
           date -u
@@ -25,3 +42,41 @@ jobs:
           git add .keepalive || true
           git diff --cached --quiet || git commit -m "keepalive $(date -u +%Y-%m-%d)"
           git push origin master || echo "keepalive push skip"
+=======
+      - name: 自救补刷（若当日 schedule 被 GitHub 丢弃）
+        env:
+          GH_TOKEN: ${{ secrets.PAT }}
+        run: |
+          set -e
+          echo "当前 UTC: $(date -u)  京: $(TZ=Asia/Shanghai date)"
+          echo "检查最近 schedule 是否成功（防 GitHub 丢弃）..."
+          # 取最近一次 schedule 的执行时间（UTC）
+          LAST_SCHEDULE=$(gh run list --repo $GITHUB_REPOSITORY --workflow run.yml --limit 10 --json event,createdAt,conclusion --jq '[.[] | select(.event=="schedule" and .conclusion=="success")] | .[0].createdAt // empty' 2>&1 || echo "")
+          echo "最近成功 schedule: ${LAST_SCHEDULE:-无}"
+          NEED_TRIGGER=false
+          if [ -z "$LAST_SCHEDULE" ]; then
+            NEED_TRIGGER=true
+          else
+            # 若最近成功距今 >3小时，认为本时段 schedule 被丢弃，需补刷
+            LAST_EPOCH=$(date -d "$LAST_SCHEDULE" +%s 2>&1 || echo 0)
+            NOW_EPOCH=$(date +%s)
+            DIFF_H=$(( (NOW_EPOCH - LAST_EPOCH) / 3600 ))
+            echo "距上次成功 $DIFF_H 小时"
+            if [ "$DIFF_H" -ge 3 ]; then NEED_TRIGGER=true; fi
+          fi
+          if [ "$NEED_TRIGGER" = true ]; then
+            echo "⚠️ 本时段 schedule 未成功，自动补刷刷步数..."
+            gh workflow run "刷步数" --repo $GITHUB_REPOSITORY --ref master || echo "补刷触发失败，稍后重试"
+          else
+            echo "✅ 本时段已有 schedule 成功，无需补刷"
+          fi
+          # 保活：每日至少一次 .keepalive 提交防 60天禁用（仅在 04:30 窗口执行一次）
+          if [ "$(date -u +%H)" = "04" ]; then
+            date -u > .keepalive
+            git config user.name github-actions
+            git config user.email github-actions@users.noreply.github.com
+            git add .keepalive || true
+            git diff --cached --quiet || git commit -m "keepalive $(date -u +%Y-%m-%d)"
+            git push origin master || echo "keepalive push skip"
+          fi
+>>>>>>> 2c39aba (fix(keepalive): 改为京12:30/16:30/20:30三窗口自救补刷，保明日3次必达)
