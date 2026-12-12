@@ -5,6 +5,9 @@ on:
     # 每天北京时间 12:00/16:00/20:00 固定触发（UTC 04/08/12=京12/16/20），运行时随机延迟防检测
     # 已禁用文件改写，避免 Random Cron 导致丢时段
      - cron: '17 4,8,12 * * *'
+  push:
+    paths:
+      - '.keepalive' # keepalive 三窗口推此文件必达，防 schedule 丢弃
   workflow_dispatch:
 
 jobs:

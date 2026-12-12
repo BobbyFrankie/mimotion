@@ -41,11 +41,11 @@ jobs:
           else
             echo "✅ 本时段已有 schedule 成功，无需补刷"
           fi
-          if [ "$(date -u +%H)" = "04" ]; then
-            date -u > .keepalive
-            git config user.name github-actions
-            git config user.email github-actions@users.noreply.github.com
-            git add .keepalive || true
-            git diff --cached --quiet || git commit -m "keepalive $(date -u +%Y-%m-%d)"
-            git push origin master || echo "keepalive push skip"
-          fi
+          # 三窗口均推 .keepalive，触发刷步数 push 事件（比 schedule 可靠）
+          date -u > .keepalive
+          echo "$(TZ=Asia/Shanghai date) keepalive" >> .keepalive
+          git config user.name github-actions
+          git config user.email github-actions@users.noreply.github.com
+          git add .keepalive || true
+          git diff --cached --quiet || git commit -m "keepalive $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          git push origin master || echo "keepalive push skip"
