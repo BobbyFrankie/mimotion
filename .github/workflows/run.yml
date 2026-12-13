@@ -2,18 +2,15 @@ name: 刷步数
 
 on:
   schedule:
-    # 每天北京时间 12:00/16:00/20:00 固定触发（UTC 04/08/12=京12/16/20），运行时随机延迟防检测
-    # 已禁用文件改写，避免 Random Cron 导致丢时段
-     - cron: '17 4,8,12 * * *'
-  push:
-    paths:
-      - '.keepalive' # keepalive 三窗口推此文件必达，防 schedule 丢弃
+    # 每天北京时间 12:17 固定触发一次，内循环3次覆盖 12/16/20（UTC04:17=京12:17，休眠4h×2）
+    # 根治 Fork 日3次 schedule 高负载丢弃，单次必达时间准
+     - cron: '17 4 * * *'
   workflow_dispatch:
 
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 500
     steps:
       - name: Checkout codes
         uses: actions/checkout@v5
@@ -35,19 +32,25 @@ jobs:
           echo "随机延迟 $DELAY 秒防检测..."
           sleep $DELAY
           
-      - name: 开始
+      - name: 开始（循环3次：京12/16/20）
         env:
             CONFIG: ${{ secrets.CONFIG }}
             AES_KEY: ${{ secrets.AES_KEY }}
         run: |
           pip3 install requests pytz pycryptodome
-          python3 main.py
+          for i in 1 2 3; do
+            echo "===== 第 $i 次刷步 $(TZ=Asia/Shanghai date) ====="
+            python3 main.py || echo "第 $i 次失败，继续"
+            if [ "$i" -lt 3 ]; then
+              echo "休眠 4 小时至下个时段..."
+              sleep 14400
+            fi
+          done
 
       - name: persist tokens
         run: |
           git config user.name github-actions
           git config user.email github-actions@users.noreply.github.com
           git add .
-          # 无变更时不报错（刷步成功但 token 未变属正常）
-          git diff --cached --quiet || git commit -m "persist tokens trigger by ${{ github.event_name }}"
+          git diff --cached --quiet || git commit -m "persist tokens trigger by ${{ github.event_name }} $(date -u +%Y-%m-%dT%H:%M:%SZ)"
           git push origin master || echo "无变更无需推送"
