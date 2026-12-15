@@ -1,0 +1,23 @@
+name: External Cron Trigger (备用/API直调)
+on:
+  workflow_dispatch:
+  repository_dispatch:
+    types: [cron_trigger]
+jobs:
+  trigger-brush:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: 触发刷步数（API直调，可靠）
+        env:
+          PAT: ${{ secrets.PAT }}
+          REPO: ${{ github.repository }}
+        run: |
+          echo "由外部 Cron/API 触发刷步数，绕过 Fork schedule 限流"
+          # 直接调 run.yml 的 workflow_dispatch，比 schedule 可靠
+          curl -X POST \
+            -H "Authorization: Bearer $PAT" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/$REPO/actions/workflows/run.yml/dispatches" \
+            -d '{"ref":"master"}' || echo "触发失败，请检查 PAT 是否有 Actions:write"
+          echo "已触发刷步数 workflow_dispatch"
