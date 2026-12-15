@@ -119,34 +119,21 @@
 
 #### 注意 **#** 分隔的账号和密码数量必须匹配，否则将跳过执行
 
-### 四、自定义启动时间
+### 四、执行时间（当前方案：固定三连 + API 直调）
 
-#### 两种方式自定义启动时间
+> **本 Fork 已修复上游 Fork 定时限流问题**（参考上游 #237 27号起不自动、#245 凌晨错时，官方建议改 API 直调）。**请勿再配置 `CRON_HOURS` 变量**——已废弃，会被忽略。
 
-##### 1、添加名为 `CRON_HOURS` 的Variables变量 `Settings-->Secrets and variables-->Actions-->New repository variables` 注意不是Secret
+**当前执行时间（已锁定，无需配置）：**
+* `run.yml`：`17 4,8,12 * * *` = **京 12:17 / 16:17 / 20:17** 三次，`push .keepalive` 双触发保底
+* `keepalive.yml`：`17 4 * * *` 京12:17 单次 `schedule` 后 **PAT 直调** `run.yml` 的 `workflow_dispatch`，绕 Fork 限流
+* 运行时 `0-60秒` 随机延迟防检测（`RANDOM % 60`），不再改文件丢时段
 
--
-快捷跳转地址 [https://github.com/${你的github用户名}/mimotion/settings/variables/actions](../../settings/variables/actions)
-    - 填写自动执行的时间，单位为小时，此处需要设置UTC时间，例如设置 `0,2,4,6,8,14` 则会在北京时间 `8,10,12,14,16,22` 点触发执行
-- 添加完成后可以在Actions中手动触发：`Random Cron` 来触发替换，或者等下一次定时执行时它将会自动替换。
+**如需自定义时间：**
+1. 编辑 **`.github/workflows/run.yml`** 的 `cron`（UTC，京-8），如 `0 4,8,12 * * *` 为京12/16/20整点
+2. 同步改 **`.github/workflows/keepalive.yml`** 的 `17 4 * * *` 为同日 12:17 的自调触发
+3. 提交到 `master` 即生效（**只有 `master` 分支生效**）
 
-##### 2、编辑 **.github/workflows/run.yml** 中的cron表达式
-
-- cron表达式格式如下: `分 小时 日期 月份 年份`
-- github actions中执行时间为UTC时间，即**北京时间-8**，如果需要每天`8，10，12，14，16，22`
-  点执行，则设置cron为`0 0,2,4,6,8,14 * * *`
-
-  ```yaml
-  on:
-    schedule:
-      - cron: '0 0,2,4,6,8,14 * * *'
-  ```
-
-- **注意** 如果已添加 `CRON_HOURS` 变量，则修改此文件的cron表达式会失效，在下次执行 `Random Cron`
-  后表达式中小时的部分会被覆盖为 `CRON_HOURS` 配置的值
-
-- 注意以上两种方式二选一即可，推荐直接使用方式1，变量值填写的是逗号分隔的数字，别乱填别的报错别找我！
-- github actions 0点为执行高峰，排队可能会延后一两小时才执行，建议直接从2开始
+**备用（最稳）：** 站外 `cron-job.org` 3次直调 `POST /repos/.../actions/workflows/run.yml/dispatches {"ref":"master"}`，见根目录 `TRIGGER_GUIDE.md`，不走 GitHub `schedule` 限流。
 
 ### 五、手动触发测试工作流
 
@@ -186,10 +173,7 @@
 
 ## 注意事项
 
-1. 默认每天运行6+次，由run.yml中的cron控制，分钟为随机值，执行后自动更新分钟值，随机后可能当前整点二次执行，例如：8:
-   05分执行后，分钟值随机为50，则会在8:50再次执行。
-
-- 如果配置了 `CRON_HOURS` Variable变量，则脚本将自动判断，例如8:05分执行后，将从小时中剔除8，即8:00-8:59都不会再重复执行，避免随机的步数混乱。
+1. **每天固定 3 次**：`run.yml` 锁定 `17 4,8,12`（京12:17/16:17/20:17），`push .keepalive` 双触发保底；运行时 `0-60秒` 随机延迟防检测，**不再改文件丢时段**（旧版 Random Cron 已废弃）
 
 2. 多账户的数量和密码请一定要对上 不然无法使用!!!
 
@@ -206,34 +190,19 @@
 8. 最大步数和最小步数随着时间增长，10点执行时范围为10/22 \* 18000 ~ 10/22 \* 25000：8181 ~
    11363，以此类推，在北京时间22点达到最大值，即22点执行时随机步数的范围为18000-25000之间。要修改这个范围可以修改CONFIG中的MIN_STEP和MAX_STEP。
 
-9. cron的执行根据github actions的资源进行排队，并不是百分百按指定的时间进行运行，请知悉。
+9. **Fork 定时限流**：GitHub 对 Fork 的 `schedule` 高负载会丢弃/延迟（上游 #237 #245），本 Fork 已用 `keepalive` API 直调 + `push .keepalive` 双触发根治，公开仓库不限额（`720分` 仅私有仓库）
 
-10. 新版本接口有限制，同ip登录过多账号可能会429，请自行测试。
+10. 同 IP 多账号 429 请加大 `SLEEP_GAP`
 
 ### 查看执行记录
 
-- 前往 [Actions](../../actions) 可以查看所有工作流的执行历史
-    - `刷步数 #41: Scheduled` 代表是定时任务触发，`刷步数 #33: Manually run by xxx` 代表手动触发
-- 点击其中一条记录，可以查看执行详情，这里以 `刷步数` 为例：
-    - 详情界面 `Jobs` 可以查看到一个 `build` ，点击它查看执行步骤
-    - 执行步骤中主要关注 `开始` ，点击 `开始` 展开详情
-    - 展开后便可以查看到执行日志，如果执行成功，则会显示每个账号当前随机的步数是多少
-    - 如果执行失败，则需要根据实际情况分析具体失败原因
-- 对于随机Cron的工作流 `Random Cron`，它会在 `刷步数` 执行成功后触发，执行后会更新cron表达式创建随机的分钟值，然后提交到git仓库。这一步失败的主要原因有：
-    - `PAT` Secret变量，也就是个人token设置的不正确
-    - `CRON_HOURS` Variable变量设置的不正确，需要逗号分隔的小时字符串例如：`1,3,4,5,6,7` 。不要添加奇奇怪怪的东西
-    - 其他请见执行日志
-- 随机Cron运行完毕后可以查看 `cron_change_time` 文件的内容，记录了触发方式、当前触发时间、cron表达式信息、下一次定时触发时间等信息，示例如下：
+- `Actions` → `刷步数`：`Scheduled`/`push`/`Manually run` 均可能，`push .keepalive` 亦属正常自动
+- 点 `build` 看 `随机延迟`→`开始`（步数）→`persist tokens`（容错空提交）
+- `keepalive (保活+API自调)` 每天京12:17 单次 `schedule` 后 API 调 `刷步数`，`cron_change_time` 仅作日志（`current/next cron` 恒 `17 4,8,12`）
   ```log
-  trigger by: workflow_run
-  current system time:
-  UTC: 23-06-03 12:56:53
-  北京时间: 23-06-03 20:56:53
-  current cron:
-  UTC时间: '48 1,4,7,10,12,14 * * *'
-  北京时间: '48 9,12,15,18,20,22 * * *'
-  next cron:
-  UTC时间: '37 1,4,7,10,12,14 * * *'
-  北京时间: '37 9,12,15,18,20,22 * * *'
-  next exec time: UTC(14:37) 北京时间(22:37)
+  trigger by: workflow_dispatch
+  current system time: UTC: 26-12-15 04:17:02 北京时间: 26-12-15 12:17:02
+  current cron: UTC时间: '17 4,8,12 * * *' 北京时间: '17 12,16,20 * * *'
+  next cron (固定): UTC时间: '17 4,8,12 * * *' 北京时间: '17 12,16,20 * * *'
   ```
+  旧版 `Random Cron` 的 `CRON_HOURS` 变量已废弃，勿配。

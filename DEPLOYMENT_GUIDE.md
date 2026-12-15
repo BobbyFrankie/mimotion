@@ -30,11 +30,11 @@
 本项目**不需要任何服务器**。整个流程跑在 GitHub Actions（GitHub 免费提供的定时任务 runner）上：
 
 ```
-GitHub 定时触发 (cron)
+GitHub 定时触发 (run.yml 17 4,8,12 京12:17/16:17/20:17 + push .keepalive)
     → Actions 检出你的 Fork（用 PAT 鉴权）
-    → 运行 main.py（读取 Secrets 里的账号配置，登录 Zepp Life 接口改步数）
-    → 把加密保存的登录态 / 随机 cron 提交回仓库（用 PAT 鉴权）
-    → Random Cron 工作流随机化下一次执行的分钟数，再次提交
+    → 随机延迟 0-60秒 → 运行 main.py（登录 Zepp Life 改步数）
+    → persist tokens 回写 encrypted_tokens.data + .keepalive（不改 cron）
+    → keepalive 次日京12:17 单次 schedule 后 PAT 直调 run.yml 的 workflow_dispatch（绕 Fork 限流）
 ```
 
 **关键认知：所有敏感配置（PAT、账号密码、AES 密钥）都保存在 GitHub 仓库的 Secrets 里，不存在于任何代码文件中。**因此"换 token"只需更新 Secret，永远不需要改文件。
@@ -83,9 +83,9 @@ GitHub 定时触发 (cron)
 | **Actions** | `Read and write` | 触发/管理工作流运行 |
 | **Contents** | `Read and write` | 检出代码 + 回写 `encrypted_tokens.data`、`cron_change_time` 等提交 |
 | **Metadata** | `Read-only` | 自动附带，必选 |
-| **Workflows** | `Read and write` | Random Cron 会**修改 `.github/workflows/run.yml` 的 cron 并推送**，没有此项推送会被拒 |
+| **Workflows** | `Read and write` | `keepalive` 的 **PAT 直调 `run.yml` workflow_dispatch** + `persist tokens` 回写均需此权限，缺则 403 |
 
-> 💡 少勾 `Contents` 或 `Workflows` 是最常见的翻车原因：症状为 `persist tokens` 或 `random cron` 步骤 403 / `Resource not accessible by integration`。
+> 💡 少勾 `Contents` 或 `Workflows` 是最常见的翻车原因：症状为 `persist tokens` 或 `keepalive` 步骤 403 / `Resource not accessible by integration`。
 
 5. 点击底部 **Generate token**
 6. ⚠️ **立即复制 token**（`github_pat_` 开头的一长串）——关闭页面后无法再次查看。妥善保存，**不要写进任何代码或文件**。
@@ -114,7 +114,7 @@ GitHub 定时触发 (cron)
 #### ① `PAT` —— 重要性：最高（缺失/过期 = 项目瘫痪）
 
 - 值：第 3 步复制的 fine-grained token
-- 作用：Actions 检出代码、回写提交、Random Cron 改 cron 的唯一凭证
+- 作用：Actions 检出代码、回写提交、keepalive API 直调的唯一凭证
 
 #### ② `CONFIG` —— 重要性：最高（缺失 = 脚本直接退出，不执行）
 
@@ -167,13 +167,9 @@ GitHub 定时触发 (cron)
 
 ### 4.3 推荐配置 Variable（1 个）
 
-#### `CRON_HOURS` —— 重要性：中（不配则使用 run.yml 内置的 cron）
+#### `CRON_HOURS` —— 重要性：已废弃（请勿配置）
 
-- 位置：**Variables** 标签页（不是 Secrets）
-- 值：**UTC 时间**的小时列表，逗号分隔，例如 `2,6,10,14,18,22`
-  - 换算：UTC + 8 = 北京时间。`2,6,10,14,18,22` → 北京时间 `10,14,18,22,2(次日),6(次日)`
-- README 建议：避开 UTC 0 点（北京 8 点）执行高峰，**从 2 开始**
-- ⚠️ 配置此变量后，`run.yml` 里 cron 的"小时"部分会在下次 `Random Cron` 运行时被它覆盖；**两种方式二选一，推荐用本变量**
+> **本 Fork 已锁定 `17 4,8,12` 京12:17/16:17/20:17 三次（UTC 04/08/12），`CRON_HOURS` 变量已被代码忽略**，配置与否均以 `run.yml` 为准。旧版 Random Cron 的小时覆盖逻辑已移除（参考上游 #237 #245 Fork 限流改 API 直调）。
 
 ### 4.4 可选 Secrets（忘记配置时用）
 
@@ -193,11 +189,11 @@ GitHub 定时触发 (cron)
 
 1. 打开 `https://github.com/<你的用户名>/mimotion/actions`
 2. 若页面提示 "I understand my workflows, go ahead and enable them" → 点击确认
-3. 左侧列表逐个点开 **`刷步数`** 和 **`Random Cron`**（`提取配置信息`、`star watcher` 用到时再开）
+3. 左侧列表逐个点开 **`刷步数`** 和 **`Keepalive (保活+API自调)`**（`Random Cron` 已废弃，`提取配置信息`、`star watcher` 用到时再开）
 4. 若显示灰色/Disable 状态 → 点击 **Enable workflow** 启用
-5. 确认两个工作流都显示 **active**
+5. 确认 `刷步数` 与 `Keepalive` 都显示 **active**
 
-> `Random Cron` 依赖 `刷步数` 成功后自动触发（`workflow_run`），两者都要处于启用状态。
+> `Keepalive` 每天京12:17 单次 `schedule` 后 **PAT 直调** `刷步数` 的 `workflow_dispatch`，绕 Fork 限流；`push .keepalive` 为备触发。
 
 ---
 
@@ -209,8 +205,8 @@ GitHub 定时触发 (cron)
 4. 点开 **build** job，重点看两个步骤：
    - **`开始`**：展开日志，应看到每个账号的脱敏用户名、随机步数范围与 `修改步数（xxxxx）[...]`；失败则按日志排查（账号密码错误、接口 429 等）
    - **`persist tokens`**：应成功并产生一条 `persist tokens trigger by workflow_dispatch` 的提交——**成功即证明 `PAT` 权限正确**
-5. `刷步数` 成功后，**`Random Cron` 应自动触发**并产生 `random cron trigger by workflow_run` 提交——**成功即证明 Workflows 写权限正确**
-6. 查看仓库根目录 `cron_change_time` 文件最新内容，确认 "next exec time" 正常
+5. `刷步数` 成功后，**次日 `Keepalive` 的 `schedule` 会 API 直调下一次**——`Actions` 看 `Keepalive` 为 `schedule success` 即正常
+6. 查看 `cron_change_time` 为固定 `17 4,8,12` 日志（不再随机），或直接看 `Actions` 三次 `push`/`schedule` 均为 success
 
 ✅ 手动跑通一次 = 部署成功。
 
@@ -223,15 +219,15 @@ GitHub 定时触发 (cron)
 ```
 定时 (run.yml 的 schedule)
   → 刷步数 运行成功
-      → Random Cron 自动触发 → 随机化分钟 → 提交回仓库
+      → `persist tokens` 回写（不改 cron，仅保活+.keepalive，Keepalive 次日 API 直调）
   → 下一次定时 …（循环）
 ```
 
 验证方法（每周扫一眼即可）：
 
 - Actions 页最近几次 `刷步数` 均为 ✅ success
-- 仓库 Commits 里持续出现 `persist tokens trigger by schedule` / `random cron trigger ...` 提交
-- `cron_change_time` 的 "next exec time" 是未来的时间
+- 仓库 Commits 里持续出现 `persist tokens trigger by ...` 提交（每日 1-3 次）
+- `cron_change_time` 为固定 `17 4,8,12` 日志（不再随机）
 
 ---
 
@@ -241,9 +237,9 @@ GitHub 定时触发 (cron)
 
 | 概念 | 位置 | 说明 |
 |------|------|------|
-| 基础 cron | `.github/workflows/run.yml` 的 `on.schedule.cron` | 当前为 `'12 4,8,12 * * *'`（UTC），即每天 UTC 4/8/12 点（北京 12/16/20 点）第 12 分 |
-| `CRON_HOURS` 变量 | Settings → Secrets and variables → **Variables** | 配置后，Random Cron 每次运行会用它覆盖 cron 的小时部分（并自动剔除"当前小时"避免重复执行） |
-| 随机分钟 | `Random Cron` 工作流 + `cron_convert.sh` | 每次 `刷步数` 成功后，把分钟改成 0–59 的随机值并提交，避免固定分钟的请求特征 |
+| 基础 cron | `.github/workflows/run.yml` 的 `on.schedule.cron` | **已锁定 `'17 4,8,12 * * *'`（UTC 04/08/12=京12:17/16:17/20:17），`push .keepalive` 双触发，不再改文件** |
+| `CRON_HOURS` 变量 | —— | **已废弃，忽略**（旧版会被 Random Cron 覆盖，现固定） |
+| 随机延迟 | `run.yml` 的 `随机延迟 0-60秒` | 每次运行时 `RANDOM % 60` 休眠防检测，不改 cron 文件，避免丢时段 |
 
 ### 8.2 换算与注意
 
@@ -252,11 +248,11 @@ GitHub 定时触发 (cron)
 - **只有默认分支（`master`）上的 workflow 文件生效**
 - 计划任务是**尽力而为**：整点高峰会排队延迟（常见 1–2 小时），极端时个别运行可能被丢弃
 - 最短间隔 5 分钟；本项目每天 3–6 次，远高于下限
-- 修改 cron 的两种方式二选一：改 `CRON_HOURS`（推荐）或直接编辑 `run.yml`；若两者都配，`run.yml` 的小时会被 `CRON_HOURS` 覆盖
+- 时间已锁定京12:17/16:17/20:17，如需自定义请直接编辑 `run.yml` 的 `17 4,8,12` 并同步 `keepalive.yml` 的 `17 4 * * *`
 
 ### 8.3 为什么项目"自带活动"
 
-每次成功运行都会向仓库提交（`persist tokens`、`random cron`），这既是保存加密登录态和随机 cron 的需要，也顺带让仓库保持"活跃"——正好规避了下文的 60 天停用规则。
+每次成功运行都会向仓库提交（`persist tokens` 回写 `encrypted_tokens.data` + `.keepalive`），这既是保存加密登录态的需要，也顺带让仓库保持"活跃"——正好规避了下文的 60 天停用规则（`keepalive` 每日还另有保活）。
 
 ---
 
@@ -274,8 +270,8 @@ GitHub 定时触发 (cron)
 
 - `刷步数` 在 **`Checkout codes`** 步骤就失败（401/404/`Authentication failed`）
 - 或跑到 **`persist tokens`** 推送时失败（403 / `remote: Permission to ... denied`）
-- `Random Cron` 的 **`random cron`** 步骤推送失败
-- 仓库 Commits **停止更新**（不再出现 `persist tokens` / `random cron` 提交）
+- `keepalive` 的 **API 直调** 步骤推送失败
+- 仓库 Commits **停止更新**（不再出现 `persist tokens` 提交）
 - 若停摆超过 60 天：Actions 页还会额外出现"工作流因 60 天无活动被禁用"的提示（此时**没有红色失败记录**，只是安静地不跑了）
 
 > 排查顺序建议：先看 `刷步数` 第一步 Checkout 是否失败 → 是则为 PAT 问题；若 Checkout 正常但"开始"步骤失败，则是账号/密码/接口问题，与 PAT 无关。
@@ -302,10 +298,10 @@ GitHub 定时触发 (cron)
 
 **第 3 步：验证重启**
 
-1. 检查工作流是否仍启用：Actions 页确认 `刷步数`、`Random Cron` 为 active
+1. 检查工作流是否仍启用：Actions 页确认 `刷步数`、`keepalive` 为 active
    - 若因长期停摆被自动禁用 → 点 **Enable workflow**（这是换 token 之外唯一可能需要的额外动作）
 2. Actions → `刷步数` → **Run workflow** 手动跑一次
-3. 确认 `开始` 与 `persist tokens` 均 ✅，且 `Random Cron` 随之 ✅
+3. 确认 `开始` 与 `persist tokens` 均 ✅，且次日 `keepalive` 能正常 `schedule→dispatch` ✅
 4. 之后恢复全自动，无需再操作
 
 ### 9.4 安全提醒
@@ -320,8 +316,8 @@ GitHub 定时触发 (cron)
 
 | 现象 | 原因与处理 |
 |------|-----------|
-| Actions 页完全没有定时运行 | ① 工作流未启用（第 5 步）② Fork 默认禁用 ③ 60 天无活动被自动禁用 ④ `CRON_HOURS` 填错导致下次时间异常——看 `cron_change_time` |
-| `persist tokens` / `random cron` 报 403 | PAT 缺 `Contents` 或 `Workflows` 写权限，或 Repository access 没勾本仓库 → 按第 3.1 节重建 |
+| Actions 页完全没有定时运行 | ① 工作流未启用（第 5 步）② Fork 默认禁用（API 已重启用）③ 60 天无活动（keepalive 已保活）④ `schedule` 被 GitHub 限流丢弃——看 `push .keepalive` 是否补上 |
+| `persist tokens` / `keepalive` 报 403 | PAT 缺 `Contents` 或 `Workflows` 写权限，或 Repository access 没勾本仓库 → 按第 3.1 节重建 |
 | `未配置CONFIG变量，无法执行` | Secrets 里没有 `CONFIG` 或名字拼错（区分大小写） |
 | `CONFIG格式不正确` | JSON 引号/逗号错误，严格按第 4.2 节模板 |
 | 首次运行提示 `密钥不正确或者加密内容损坏 放弃token` | 正常，跑完一次自动重建（前提：`AES_KEY` 是你自己的 16 位新密钥） |
@@ -343,21 +339,24 @@ GitHub 定时触发 (cron)
 | GitHub Secret | `PAT` | **最高**——断了整个流程 | ✅ 必配；过期时更新 |
 | GitHub Secret | `CONFIG` | **最高**——断了不执行 | ✅ 必配 |
 | GitHub Secret | `AES_KEY` | 高——影响登录态复用 | ✅ 建议配 |
-| GitHub Variable | `CRON_HOURS` | 中——决定执行时间 | ⬜ 可选 |
+| GitHub Variable | `CRON_HOURS` | **已废弃**——固定 `17 4,8,12`，请勿配置 | ⬜ 无需 |
 
 **仓库内文件（部署时一律无需修改，仅作理解用）：**
 
 | 文件路径 | 作用 | 重要性 |
 |----------|------|--------|
-| `.github/workflows/run.yml` | 主定时工作流（cron 定义、PAT 检出、执行、回写） | 高——改执行时间才动它 |
-| `.github/workflows/cron.yml` | Random Cron：随机化分钟并回写 | 高——依赖 PAT 的 Workflows 权限 |
+| `.github/workflows/run.yml` | 主定时：`17 4,8,12` 京12:17/16:17/20:17 + `push .keepalive` 双触发 | 高——已锁定三连 |
+| `.github/workflows/keepalive.yml` | 保活+API自调：京12:17 单次 schedule 后 PAT 直调 `刷步数`，`0-60秒` 随机 | 高——绕 Fork 限流 |
+| `.github/workflows/cron.yml` | 旧 Random Cron（已禁用改写，仅日志） | 低——已废弃 |
+| `.github/workflows/external-trigger.yml` | 站外 API 直调备用（cron-job.org） | 低——备用 |
+| `TRIGGER_GUIDE.md` | 站外触发指南（上游 #237#245） | 中——备用 |
 | `.github/workflows/inspect_configs.yml` | 提取配置信息 | 中——忘记 Secrets 时用 |
 | `main.py` | 主程序：登录、随机步数、加密保存登录态 | 高——业务核心 |
 | `util/zepp_helper.py` | Zepp Life 接口封装（登录/上报） | 高 |
 | `util/aes_help.py` | AES 加解密（配合 `AES_KEY`） | 高 |
 | `util/push_util.py` | 推送通知（pushplus/企微/Telegram） | 低 |
-| `cron_convert.sh` | Random Cron 的 cron 改写逻辑 | 中 |
-| `cron_change_time` | 最近一次调度状态记录（含下次执行时间） | 低——排查调度用 |
+| `cron_convert.sh` | 旧 Random Cron 的 cron 改写脚本（现仅写日志，不改文件） | 低——已废弃 |
+| `cron_change_time` | 最近一次调度日志（固定 `17 4,8,12`，不再随机） | 低——排查调度用 |
 | `encrypted_tokens.data` | 加密的登录态缓存（**换机器/同步前必备份**） | 高——丢失只会导致重新登录，可再生 |
 | `inspect_configs.py` | 配置提取脚本 | 低 |
 | `README.md` | 官方说明文档 | 参考 |
@@ -371,8 +370,8 @@ GitHub 定时触发 (cron)
 - [ ] Secret `PAT` 已填入新 token
 - [ ] Secret `CONFIG` JSON 格式正确、账号密码正确
 - [ ] Secret `AES_KEY` 恰好 16 位
-- [ ] Variable `CRON_HOURS`（可选）为 UTC 小时、逗号分隔
-- [ ] Actions 中 `刷步数`、`Random Cron` 均为 **active**
-- [ ] 手动 Run workflow 一次：`开始` ✅、`persist tokens` ✅、`Random Cron` ✅
-- [ ] `cron_change_time` 中 next exec time 正常
+- [x] 已知 `CRON_HOURS` 已废弃，无需配置（固定 `17 4,8,12`）
+- [ ] Actions 中 `刷步数`、`keepalive` 均为 **active**
+- [ ] 手动 Run workflow 一次：`开始` ✅、`persist tokens` ✅、次日 `keepalive` 调度 ✅
+- [ ] `cron_change_time` 为固定 `17 4,8,12` 且次日调度正常
 - [ ] （重启场景）Commits 恢复更新、无 Checkout 失败
