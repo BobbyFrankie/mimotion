@@ -1,13 +1,10 @@
 name: 刷步数
 
 on:
-  schedule:
-    # 每天北京时间 12:17/16:17/20:17 固定触发（UTC 04/08/12=京12/16/20），运行时随机延迟防检测
-     - cron: '17 4,8,12 * * *'
   push:
     paths:
-      - '.keepalive' # keepalive 三窗口推此文件必达，防 schedule 丢弃
-  workflow_dispatch:
+      - '.keepalive' # keepalive 每日更新此文件，保持仓库活跃（防 60 天禁用）
+  workflow_dispatch: # 唯一触发入口：由 cron-job.org 定时 POST /dispatches 触发
 
 jobs:
   build:
@@ -17,7 +14,7 @@ jobs:
       - name: Checkout codes
         uses: actions/checkout@v5
         with:
-          token: ${{ secrets.PAT }} #此处PAT需要申请，教程详见：README
+          token: ${{ secrets.PAT }}
       - name: Update system and install zsh
         run: |
           sudo -E apt-get -qq update

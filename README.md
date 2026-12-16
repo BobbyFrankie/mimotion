@@ -1,10 +1,5 @@
 # mimotion
 
-![ 刷步数](https://github.com/TonyJiangWJ/mimotion/actions/workflows/run.yml/badge.svg)
-[![GitHub forks](https://img.shields.io/github/forks/TonyJiangWJ/mimotion?style=flat-square)](https://github.com/TonyJiangWJ/mimotion/forks)
-[![GitHub stars](https://img.shields.io/github/stars/TonyJiangWJ/mimotion?style=flat-square)](https://github.com/TonyJiangWJ/mimotion/stargazers)
-[![GitHub issues](https://img.shields.io/github/issues/TonyJiangWJ/mimotion?style=flat-square)](https://github.com/TonyJiangWJ/mimotion/issues)
-
 ## 小米运动自动刷步数（支持邮箱登录）
 
 - 小米运动自动刷步数，小米运动APP现已改名 `Zepp Life`，为方便说明，后面还是称其为小米运动。但下载注册时请搜索 `Zepp Life`。
@@ -12,8 +7,6 @@
     - https://steps.hubp.de/ 提示密码错误时可以多试几次 或者切换网络
     - https://bs.yanwan.store/run4/ 验证码001或998
 - 如无法刷步数同步到支付宝等，建议重新注册一个新的。
-
-### 如果觉得好用，请给一个免费的[star](https://github.com/TonyJiangWJ/mimotion/)吧
 
 ## Github Actions 部署指南
 
@@ -28,9 +21,9 @@
 - `Repository access` 选择 `Only select repositories` 勾选自己fork后的仓库，下拉可搜索：输入 mimotion 进行检索
 - 点击 `Repository permissions` 展开菜单，并勾选以下四个权限即可，其他的可以不勾选
     - `Actions` Access: `Read and write` 用于获取Actions的权限
-    - `Contents` Access: `Read and write` 用于更新定时任务和日志文件的权限
+    - `Contents` Access: `Read and write` 用于更新日志文件的权限
     - `Metadata` Access: `Read-only` 这个自带的必选
-    - `Workflows` Access: `Read and write` 获取用于更新 `.github/workflow` 下文件的权限
+    - `Workflows` Access: `Read and write` 获取用于触发工作流的权限
 
 #### 你也可以创建更大权限的不限时token
 
@@ -52,19 +45,19 @@
 
 #### 添加名为 **PAT** 的Secret变量，值为第一步申请的token
 
-- `PAT` 的作用是拿来更新随机执行时间以及加密token数据的，为了保证正常使用，一定要配置正确。
+- `PAT` 用于 Actions 检出代码和触发工作流，请务必配置正确。
 
 #### 添加名为 **AES_KEY** 的Secret变量，请自行创建一个长度为16个字符的字符串作为密钥
 
 - 注意：密钥不要用中文，长度一定要是16个字符，否则可能出错。
 - 如果你有多个账号，或者希望程序自动保存登录信息，就需要设置这个 `AES_KEY`。设置之后，程序会用这个密钥把各个账号的登录token信息加密保存起来。**请一定保管好你的密钥，不要泄露。**
 - 同时，请确保你已经正确配置了 PAT 密钥，否则程序无法自动保存和提交信息到仓库。
-- 第一次配置 `AES_KEY` 后，运行时可能会看到提示：“密钥不正确或者加密内容损坏 放弃token”，**这是正常现象**。因为原来加密文件用的是我的密钥，和你设置的不同，所以会提示不匹配。你直接忽略它，等程序运行完后，就会用你的新密钥生成一份新的加密文件，下次运行就正常了。
+- 第一次配置 `AES_KEY` 后，运行时可能会看到提示：“密钥不正确或者加密内容损坏 放弃token”，**这是正常现象**。因为原来加密文件用的是旧密钥，和你设置的不同，所以会提示不匹配。你直接忽略它，等程序运行完后，就会用你的新密钥生成一份新的加密文件，下次运行就正常了。
 - 配置 `AES_KEY` 后，每个人的仓库里面到会保存一份 `encrypted_tokens.data`。每次更新代码时，这个文件会被覆盖。**为了避免丢失你保存的信息，请在更新代码前备份这个文件**，等代码更新完，再把它放回仓库并提交，最后重新运行workflow。
 
 #### 添加名为 **CONFIG** 的Secret变量
 
-- 需要注意Secret变量是密文，提交后无法查看，只能删除或用新值更新，建议本地保存一下自己的配置数据方便后期修改。或者参考步骤八导出配置数据。
+- 需要注意Secret变量是密文，提交后无法查看，只能删除或用新值更新，建议本地保存一下自己的配置数据方便后期修改。或者参考下文导出配置数据。
 - CONFIG的内容：
 
   ```json
@@ -119,21 +112,21 @@
 
 #### 注意 **#** 分隔的账号和密码数量必须匹配，否则将跳过执行
 
-### 四、执行时间（当前方案：固定三连 + API 直调）
+### 四、执行时间（当前方案：cron-job.org 唯一触发）
 
-> **本 Fork 已修复上游 Fork 定时限流问题**（参考上游 #237 27号起不自动、#245 凌晨错时，官方建议改 API 直调）。**请勿再配置 `CRON_HOURS` 变量**——已废弃，会被忽略。
+本仓库已移除所有 `schedule` 定时，**唯一触发方式为 `cron-job.org` 直调 `workflow_dispatch`**，避免 GitHub Fork 定时限流导致的漏执行。
 
-**当前执行时间（已锁定，无需配置）：**
-* `run.yml`：`17 4,8,12 * * *` = **京 12:17 / 16:17 / 20:17** 三次，`push .keepalive` 双触发保底
-* `keepalive.yml`：`17 4 * * *` 京12:17 单次 `schedule` 后 **PAT 直调** `run.yml` 的 `workflow_dispatch`，绕 Fork 限流
-* 运行时 `0-60秒` 随机延迟防检测（`RANDOM % 60`），不再改文件丢时段
+**当前执行时间：**
+* `cron-job.org` 创建 3 个 Job，直调 `POST https://api.github.com/repos/${你的用户名}/mimotion/actions/workflows/run.yml/dispatches -d '{"ref":"master"}'`
+  - `17 4 * * *` = **京 12:17**
+  - `17 8 * * *` = **京 16:17**
+  - `17 12 * * *` = **京 20:17**
+* `run.yml` 本身无 `schedule`，仅 `push:.keepalive` + `workflow_dispatch`；运行时 `0-60秒` 随机延迟防检测
+* `keepalive.yml` 每日 `17 4 * * *` 京12:17 仅更新 `.keepalive` 保活（防 60 天禁用），**不触发刷步**，保证唯一触发
 
-**如需自定义时间：**
-1. 编辑 **`.github/workflows/run.yml`** 的 `cron`（UTC，京-8），如 `0 4,8,12 * * *` 为京12/16/20整点
-2. 同步改 **`.github/workflows/keepalive.yml`** 的 `17 4 * * *` 为同日 12:17 的自调触发
-3. 提交到 `master` 即生效（**只有 `master` 分支生效**）
+**如需自定义时间：** 在 `cron-job.org` 修改 3 个 Job 的 UTC 时间即可（京-8），无需改代码。
 
-**备用（最稳）：** 站外 `cron-job.org` 3次直调 `POST /repos/.../actions/workflows/run.yml/dispatches {"ref":"master"}`，见根目录 `TRIGGER_GUIDE.md`，不走 GitHub `schedule` 限流。
+详见根目录 `TRIGGER_GUIDE.md`。
 
 ### 五、手动触发测试工作流
 
@@ -143,22 +136,7 @@
   启用，然后左侧选择 `刷步数` 之后，再点击 `enable workflow` 启用工作流。请确保开启工作流，否则不会定时执行。
 - 点击右侧的`Run workflow`触发执行，触发后刷新即可查看执行记录。验证是否正确配置并执行刷步数。
 
-### 六、感谢列表
-
-本项目基于 `https://github.com/xunichanghuan/mimotion(已被ban)`
-和 [https://github.com/huangshihai/mimotion](https://github.com/huangshihai/mimotion) 项目修改，特此感谢
-
-新版本登录需要加密，感谢[https://github.com/hanximeng/Zepp_API/blob/main/index.php](https://github.com/hanximeng/Zepp_API/blob/main/index.php)
-里面提供的aes加密密钥。大家可以去给作者点个star
-
-### 七、同步最新代码
-
-- 点击仓库界面上的 `Sync fork`，找不到的话直接Ctrl+F网页查找
-- 然后点击 `Update branch` 或者 `Discard xxx commits`等待同步完成即可，如有其他提示请自行按提示操作。请不要提交 **pull request**
-- 当配置了 `AES_KEY` 之后，因为每个人的仓库里面到会保存一份 `encrypted_tokens.data`，更新代码会被覆盖。为了避免数据丢失，请提前备份，在更新完成后将它重新提交到仓库中，然后再触发workflow。
-- 同步更新后请自己再次仔细阅读README，配置项目修改等请自行对比，更新后因为配置不正确导致无法运行请不要找我
-
-### 八、忘记配置后的处理
+### 六、忘记配置后的处理
 
 - 当长时间没有使用或者忘记了配置，可以通过手动触发工作流来发送配置信息到企业微信通知中，或者telegram机器人，请务必配置在私有的企业微信或telegram群组中，避免密码等敏感信息泄露给别人
 - 步骤：
@@ -173,36 +151,25 @@
 
 ## 注意事项
 
-1. **每天固定 3 次**：`run.yml` 锁定 `17 4,8,12`（京12:17/16:17/20:17），`push .keepalive` 双触发保底；运行时 `0-60秒` 随机延迟防检测，**不再改文件丢时段**（旧版 Random Cron 已废弃）
+1. **每天固定 3 次**：由 `cron-job.org` 直调 `workflow_dispatch` 触发 `17 4,8,12`（京12:17/16:17/20:17），仓库内无 `schedule`，不存在重复触发；运行时 `0-60秒` 随机延迟防检测
 
 2. 多账户的数量和密码请一定要对上 不然无法使用!!!
 
-3. 启动时间得是UTC时间!
+3. 启动时间得是UTC时间，`cron-job.org` 中填写的为 UTC（京-8）
 
 4. 如果支付宝没有更新步数，到小米运动->设置->账号->注销账号->清空数据，然后重新登录，重新绑定第三方。建议去开头提到的网站测试账号是否正常
 
 5. 小米运动不会更新步数，只有关联的会同步！！！！！
 
-6. 请各位在使用时Fork[当前仓库](https://github.com/TonyJiangWJ/mimotion/)，防止出现不必要的bug.
+6. 请注意，账号不是 [小米账号]，而是 [小米运动/ZeppLife] 的账号。
 
-7. 请注意，账号不是 [小米账号]，而是 [小米运动/ZeppLife] 的账号。
-
-8. 最大步数和最小步数随着时间增长，10点执行时范围为10/22 \* 18000 ~ 10/22 \* 25000：8181 ~
+7. 最大步数和最小步数随着时间增长，10点执行时范围为10/22 * 18000 ~ 10/22 * 25000：8181 ~
    11363，以此类推，在北京时间22点达到最大值，即22点执行时随机步数的范围为18000-25000之间。要修改这个范围可以修改CONFIG中的MIN_STEP和MAX_STEP。
 
-9. **Fork 定时限流**：GitHub 对 Fork 的 `schedule` 高负载会丢弃/延迟（上游 #237 #245），本 Fork 已用 `keepalive` API 直调 + `push .keepalive` 双触发根治，公开仓库不限额（`720分` 仅私有仓库）
-
-10. 同 IP 多账号 429 请加大 `SLEEP_GAP`
+8. 同 IP 多账号 429 请加大 `SLEEP_GAP`
 
 ### 查看执行记录
 
-- `Actions` → `刷步数`：`Scheduled`/`push`/`Manually run` 均可能，`push .keepalive` 亦属正常自动
+- `Actions` → `刷步数`：正常均为 `workflow_dispatch`（由 `cron-job.org` 触发），`push` 为 `keepalive` 保活提交
 - 点 `build` 看 `随机延迟`→`开始`（步数）→`persist tokens`（容错空提交）
-- `keepalive (保活+API自调)` 每天京12:17 单次 `schedule` 后 API 调 `刷步数`，`cron_change_time` 仅作日志（`current/next cron` 恒 `17 4,8,12`）
-  ```log
-  trigger by: workflow_dispatch
-  current system time: UTC: 26-12-15 04:17:02 北京时间: 26-12-15 12:17:02
-  current cron: UTC时间: '17 4,8,12 * * *' 北京时间: '17 12,16,20 * * *'
-  next cron (固定): UTC时间: '17 4,8,12 * * *' 北京时间: '17 12,16,20 * * *'
-  ```
-  旧版 `Random Cron` 的 `CRON_HOURS` 变量已废弃，勿配。
+- `keepalive (保活)` 每天京12:17 仅更新 `.keepalive`，不触发刷步

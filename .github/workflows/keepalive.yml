@@ -1,8 +1,10 @@
-name: Keepalive (保活+API自调)
+name: Keepalive (保活)
+
 on:
   schedule:
-    - cron: '17 4 * * *' # 京12:17 触发自调（与刷步同刻，用 API 调而非 schedule 跑刷步）
+    - cron: '17 4 * * *' # 每日京 12:17，仅用于保持仓库活跃（防 60 天自动禁用），不触发刷步
   workflow_dispatch:
+
 jobs:
   keepalive:
     runs-on: ubuntu-latest
@@ -11,21 +13,13 @@ jobs:
       - uses: actions/checkout@v5
         with:
           token: ${{ secrets.PAT }}
-      - name: 保活 + API直调刷步数（绕过 Fork 限流）
-        env:
-          PAT: ${{ secrets.PAT }}
-          REPO: ${{ github.repository }}
+      - name: 保活
         run: |
           date -u
-          echo "保活+自调：用 PAT 调 workflow_dispatch，非 schedule"
-          # 保活：防 60天禁用
+          echo "保活：更新 .keepalive 防 60 天禁用"
           date -u > .keepalive
           git config user.name github-actions
           git config user.email github-actions@users.noreply.github.com
           git add .keepalive || true
           git diff --cached --quiet || git commit -m "keepalive $(date -u +%Y-%m-%d)"
           git push origin master || echo "keepalive push skip"
-          # 自调：12:17/16:17/20:17 三次由本 job 的 schedule 1次触发后，用 API 补2次（4h间隔用 sleep 模拟需长 job，改用 API 分次触发更可靠）
-          # 此处先触发当次，余下2次由 cron-job.org 或下轮 schedule 补（见 TRIGGER_GUIDE.md）
-          curl -X POST -H "Authorization: Bearer $PAT" -H "Accept: application/vnd.github+json" \
-            "https://api.github.com/repos/$REPO/actions/workflows/run.yml/dispatches" -d '{"ref":"master"}' && echo "API 触发成功" || echo "API 触发失败"
