@@ -112,17 +112,14 @@
 
 #### 注意 **#** 分隔的账号和密码数量必须匹配，否则将跳过执行
 
-### 四、执行时间（当前方案：cron-job.org 唯一触发）
-
-本仓库已移除所有 `schedule` 定时，**唯一触发方式为 `cron-job.org` 直调 `workflow_dispatch`**，避免 GitHub Fork 定时限流导致的漏执行。
+### 四、执行时间
 
 **当前执行时间：**
 * `cron-job.org` 创建 3 个 Job，直调 `POST https://api.github.com/repos/${你的用户名}/mimotion/actions/workflows/run.yml/dispatches -d '{"ref":"master"}'`
   - `17 4 * * *` = **京 12:17**
   - `17 8 * * *` = **京 16:17**
   - `17 12 * * *` = **京 20:17**
-* `run.yml` 无 `schedule`，仅 `workflow_dispatch`；运行时 `0-60秒` 随机延迟防检测
-* 已移除 `keepalive.yml` 与 `.keepalive` 保活，仓库活跃由每日刷步提交保持
+* `run.yml` 通过 `workflow_dispatch` 触发；运行时 `0-60秒` 随机延迟防检测
 
 **如需自定义时间：** 在 `cron-job.org` 修改 3 个 Job 的 UTC 时间即可（京-8），无需改代码。
 
@@ -151,7 +148,7 @@
 
 ## 注意事项
 
-1. **每天固定 3 次**：由 `cron-job.org` 直调 `workflow_dispatch` 触发 `17 4,8,12`（京12:17/16:17/20:17），仓库内无 `schedule`，不存在重复触发；运行时 `0-60秒` 随机延迟防检测
+1. **每天固定 3 次**：`cron-job.org` 触发 `17 4,8,12`（京12:17/16:17/20:17）；运行时 `0-60秒` 随机延迟防检测
 
 2. 多账户的数量和密码请一定要对上 不然无法使用!!!
 
@@ -170,6 +167,5 @@
 
 ### 查看执行记录
 
-- `Actions` → `刷步数`：正常均为 `workflow_dispatch`（由 `cron-job.org` 触发）
+- `Actions` → `刷步数`：均为 `workflow_dispatch`（由 `cron-job.org` 触发）
 - 点 `build` 看 `随机延迟`→`开始`（步数）→`persist tokens`（容错空提交）
-- 无保活工作流，仓库活跃由每日 3 次刷步提交保持

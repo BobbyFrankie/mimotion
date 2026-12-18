@@ -38,9 +38,7 @@ cron-job.org 定时 POST /dispatches (UTC 04:17/08:17/12:17 = 京12:17/16:17/20:
     → persist tokens 回写 encrypted_tokens.data 提交回仓库（用 PAT 鉴权）
 ```
 
-仓库内**无 `schedule` 定时**，唯一触发入口为 `workflow_dispatch`，由站外 `cron-job.org` 直调，保证每天正好 3 次，不存在重复触发。
-
-已移除保活工作流，仓库活跃由每日 3 次刷步提交保持。
+由站外 `cron-job.org` 触发 `workflow_dispatch`，每天 3 次。
 
 **关键认知：所有敏感配置（PAT、账号密码、AES 密钥）都保存在 GitHub 仓库的 Secrets 里，不存在于任何代码文件中。**因此换 token只需更新 Secret，永远不需要改文件。
 
@@ -119,7 +117,7 @@ cron-job.org 定时 POST /dispatches (UTC 04:17/08:17/12:17 = 京12:17/16:17/20:
 #### ① `PAT` —— 重要性：最高（缺失/过期 = 项目瘫痪）
 
 - 值：第 3 步复制的 fine-grained token
-- 作用：Actions 检出代码、回写提交、触发 `workflow_dispatch` 的唯一凭证
+- 作用：Actions 检出代码、回写提交、触发 `workflow_dispatch` 的凭证
 
 #### ② `CONFIG` —— 重要性：最高（缺失 = 脚本直接退出，不执行）
 
@@ -194,7 +192,7 @@ cron-job.org 定时 POST /dispatches (UTC 04:17/08:17/12:17 = 京12:17/16:17/20:
 
 ## 6. 第五步：配置站外触发（cron-job.org）
 
-> 当前唯一触发方式，不走 GitHub `schedule`，避免限流漏执行。
+
 
 1. 注册 https://cron-job.org（免费，需邮箱验证）
 2. `Create Cronjob` 创建 3 个 Job，配置相同，仅时间不同：
@@ -252,9 +250,9 @@ cron-job.org 定时 POST /dispatches (京12:17/16:17/20:17)
 
 | 概念 | 位置 | 说明 |
 |------|------|------|
-| 唯一触发 | `cron-job.org` → `POST /run.yml/dispatches` | 每天京12:17/16:17/20:17 固定 3 次，不走 `schedule`，无重复触发 |
+| 触发 | `cron-job.org` → `POST /run.yml/dispatches` | 每天京12:17/16:17/20:17 固定 3 次 |
 | 随机延迟 | `run.yml` 的 `随机延迟 0-60秒` | 每次运行时 `RANDOM % 60` 休眠防检测 |
-| 活跃保持 | 每日 3 次刷步提交 | 由 `persist tokens` 回写保持仓库活跃，无需保活 |
+| 活跃保持 | 每日 3 次刷步提交 | 由 `persist tokens` 回写保持仓库活跃 |
 
 ### 9.2 换算与注意
 
@@ -265,7 +263,7 @@ cron-job.org 定时 POST /dispatches (京12:17/16:17/20:17)
 
 ### 9.3 为什么项目"自带活动"
 
-每次成功运行都会向仓库提交 `persist tokens`，保持仓库活跃，无需额外保活。若长期（60天）未运行需手动 `Enable` 工作流。
+每次成功运行都会向仓库提交 `persist tokens`，保持仓库活跃。如长期（如60天）未触发，GitHub 可能自动禁用工作流，需在 `Actions` 手动 `Enable`。
 
 ---
 
@@ -352,13 +350,13 @@ cron-job.org 定时 POST /dispatches (京12:17/16:17/20:17)
 | GitHub Secret | `PAT` | **最高**——断了整个流程 | ✅ 必配；过期时更新并同步到 cron-job.org |
 | GitHub Secret | `CONFIG` | **最高**——断了不执行 | ✅ 必配 |
 | GitHub Secret | `AES_KEY` | 高——影响登录态复用 | ✅ 建议配 |
-| 站外服务 | `cron-job.org` 3 个 Job | **最高**——唯一触发源 | ✅ 必配 |
+| 站外服务 | `cron-job.org` 3 个 Job | **最高**——触发源 | ✅ 必配 |
 
 **仓库内文件（部署时一律无需修改，仅作理解用）：**
 
 | 文件路径 | 作用 | 重要性 |
 |----------|------|--------|
-| `.github/workflows/run.yml` | 刷步数主流程（仅 workflow_dispatch，无 schedule） | 高——唯一入口 |
+| `.github/workflows/run.yml` | 刷步数主流程（仅 workflow_dispatch） | 高——刷步 |
 
 | `TRIGGER_GUIDE.md` | 站外触发配置说明 | 中——配置参考 |
 | `.github/workflows/inspect_configs.yml` | 提取配置信息 | 中——忘记 Secrets 时用 |
