@@ -40,7 +40,7 @@ cron-job.org 定时 POST /dispatches (UTC 04:17/08:17/12:17 = 京12:17/16:17/20:
 
 仓库内**无 `schedule` 定时**，唯一触发入口为 `workflow_dispatch`，由站外 `cron-job.org` 直调，保证每天正好 3 次，不存在重复触发。
 
-`keepalive.yml` 每日 `17 4 * * *` 京12:17 仅更新 `.keepalive` 文件，保持仓库活跃（防 60 天自动禁用），**不触发刷步**。
+已移除保活工作流，仓库活跃由每日 3 次刷步提交保持。
 
 **关键认知：所有敏感配置（PAT、账号密码、AES 密钥）都保存在 GitHub 仓库的 Secrets 里，不存在于任何代码文件中。**因此换 token只需更新 Secret，永远不需要改文件。
 
@@ -186,11 +186,9 @@ cron-job.org 定时 POST /dispatches (UTC 04:17/08:17/12:17 = 京12:17/16:17/20:
 
 1. 打开 `https://github.com/<你的用户名>/mimotion/actions`
 2. 若页面提示 "I understand my workflows, go ahead and enable them" → 点击确认
-3. 左侧列表逐个点开 **`刷步数`** 和 **`Keepalive (保活)`**（`提取配置信息`、`star watcher` 用到时再开）
+3. 左侧列表点开 **`刷步数`**（`提取配置信息`、`star watcher` 用到时再开）
 4. 若显示灰色/Disable 状态 → 点击 **Enable workflow** 启用
-5. 确认 `刷步数` 与 `Keepalive` 都显示 **active**
-
-> `Keepalive` 每天京12:17 仅更新 `.keepalive` 保活，不触发刷步；刷步唯一入口为 `workflow_dispatch`。
+5. 确认 `刷步数` 显示 **active**
 
 ---
 
@@ -238,14 +236,13 @@ cron-job.org 定时 POST /dispatches (UTC 04:17/08:17/12:17 = 京12:17/16:17/20:
 cron-job.org 定时 POST /dispatches (京12:17/16:17/20:17)
   → 刷步数 workflow_dispatch 运行成功
       → persist tokens 回写 encrypted_tokens.data
-  → 下一次 cron-job.org 定时 …（循环，keepalive 每日保活）
+  → 下一次 cron-job.org 定时 …（循环）
 ```
 
 验证方法（每周扫一眼即可）：
 
 - Actions 页最近几次 `刷步数` 均为 `workflow_dispatch` ✅ success（每天 3 次）
-- 仓库 Commits 里持续出现 `persist tokens trigger by workflow_dispatch` 提交
-- `keepalive` 每天 1 次 `schedule success`（仅保活）
+- 仓库 Commits 里持续出现 `persist tokens trigger by workflow_dispatch` 提交（每天 3 次）
 
 ---
 
@@ -257,7 +254,7 @@ cron-job.org 定时 POST /dispatches (京12:17/16:17/20:17)
 |------|------|------|
 | 唯一触发 | `cron-job.org` → `POST /run.yml/dispatches` | 每天京12:17/16:17/20:17 固定 3 次，不走 `schedule`，无重复触发 |
 | 随机延迟 | `run.yml` 的 `随机延迟 0-60秒` | 每次运行时 `RANDOM % 60` 休眠防检测 |
-| 保活 | `keepalive.yml` `17 4 * * *` | 每日京12:17 仅更新 `.keepalive`，防 60 天禁用，不触发刷步 |
+| 活跃保持 | 每日 3 次刷步提交 | 由 `persist tokens` 回写保持仓库活跃，无需保活 |
 
 ### 9.2 换算与注意
 
@@ -268,7 +265,7 @@ cron-job.org 定时 POST /dispatches (京12:17/16:17/20:17)
 
 ### 9.3 为什么项目"自带活动"
 
-每次成功运行都会向仓库提交 `persist tokens`，保持仓库活跃，正好规避 60 天停用规则。
+每次成功运行都会向仓库提交 `persist tokens`，保持仓库活跃，无需额外保活。若长期（60天）未运行需手动 `Enable` 工作流。
 
 ---
 
@@ -316,7 +313,7 @@ cron-job.org 定时 POST /dispatches (京12:17/16:17/20:17)
 
 **第 4 步：验证重启**
 
-1. 检查工作流仍启用：Actions 页确认 `刷步数`、`keepalive` 为 active
+1. 检查工作流仍启用：Actions 页确认 `刷步数` 为 active
 2. Actions → `刷步数` → **Run workflow** 手动跑一次
 3. 确认 `开始` 与 `persist tokens` 均 ✅
 4. 之后恢复全自动
@@ -362,7 +359,7 @@ cron-job.org 定时 POST /dispatches (京12:17/16:17/20:17)
 | 文件路径 | 作用 | 重要性 |
 |----------|------|--------|
 | `.github/workflows/run.yml` | 刷步数主流程（仅 workflow_dispatch，无 schedule） | 高——唯一入口 |
-| `.github/workflows/keepalive.yml` | 保活（每日更新 .keepalive，防 60 天禁用） | 高——保活 |
+
 | `TRIGGER_GUIDE.md` | 站外触发配置说明 | 中——配置参考 |
 | `.github/workflows/inspect_configs.yml` | 提取配置信息 | 中——忘记 Secrets 时用 |
 | `main.py` | 主程序：登录、随机步数、加密保存登录态 | 高——业务核心 |
@@ -381,6 +378,6 @@ cron-job.org 定时 POST /dispatches (京12:17/16:17/20:17)
 - [ ] fine-grained token 已生成：`No expiration`、只选本仓库、4 项权限齐全
 - [ ] Secret `PAT` / `CONFIG` / `AES_KEY` 已配置
 - [ ] `cron-job.org` 3 个 Job 已创建：`17 4 * * *` / `17 8 * * *` / `17 12 * * *`，Test 均 204
-- [ ] Actions 中 `刷步数`、`keepalive` 均为 **active**
+- [ ] Actions 中 `刷步数` 为 **active**
 - [ ] 手动 Run workflow 一次：`开始` ✅、`persist tokens` ✅
 - [ ] Actions 中出现 `workflow_dispatch` 记录，Commits 恢复更新

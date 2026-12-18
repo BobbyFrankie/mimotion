@@ -1,9 +1,6 @@
 name: 刷步数
 
 on:
-  push:
-    paths:
-      - '.keepalive' # keepalive 每日更新此文件，保持仓库活跃（防 60 天禁用）
   workflow_dispatch: # 唯一触发入口：由 cron-job.org 定时 POST /dispatches 触发
 
 jobs:
